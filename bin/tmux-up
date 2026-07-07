@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib/layouts.sh
+. "$ROOT/lib/layouts.sh"
+
+usage() {
+  cat <<'EOF'
+tmux-up - boot a tmux session from a versioned layout
+
+usage: tmux-up [options] [layout]
+
+  -l, --layout NAME    layout to load (default: base)
+  -s, --session NAME   session name override
+  -d, --dry-run        print tmux commands instead of running them
+  -L, --list           list layouts found in layouts/
+  -h, --help           show this message
+EOF
+}
+
+layout="base"
+session=""
+dry_run=0
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -l|--layout) layout="${2:-}"; shift 2 ;;
+    -s|--session) session="${2:-}"; shift 2 ;;
+    -d|--dry-run) dry_run=1; shift ;;
+    -L|--list) list_layouts "$ROOT/layouts"; exit 0 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) printf 'tmux-up: unknown flag %s\n' "$1" >&2; exit 2 ;;
+    *) layout="$1"; shift ;;
+  esac
+done
+
+file="$ROOT/layouts/$layout.yaml"
+if [ ! -f "$file" ]; then
+  printf 'tmux-up: no such layout: %s\n' "$layout" >&2
+  exit 3
+fi
+
+rows="$(parse_layout "$file")"
+if [ -z "$rows" ]; then
+  printf 'tmux-up: layout %s has no windows\n' "$layout" >&2
+  exit 4
+fi
+
+session="${session:-$(layout_field "$file" session)}"
+session="${session:-main}"
+
+run() {
+  if [ "$dry_run" -eq 1 ]; then
+    printf '%s\n' "$*"
+  else
+    "$@"
+  fi
+}
+
+first="$(printf '%s\n' "$rows" | head -n1)"
+rest="$(printf '%s\n' "$rows" | tail -n +2)"
+
+first_name="${first%%|*}"
+first_tail="${first#*|}"
+first_panes="${first_tail%%|*}"
+first_layout="${first_tail#*|}"
+
+if tmux has-session -t "$session" 2>/dev/null; then
+  printf 'tmux-up: session %s already running\n' "$session" >&2
+  exit 0
+fi
+
+run tmux new-session -d -s "$session" -n "$first_name"
+
+i=1
+while [ "$i" -lt "$first_panes" ]; do
+  run tmux split-window -d -t "$session:$first_name"
+  i=$((i + 1))
+done
+run tmux select-layout -t "$session:$first_name" "$first_layout"
+
+while IFS='|' read -r name panes window_layout; do
+  [ -n "$name" ] || continue
+  run tmux new-window -d -t "$session" -n "$name"
+  j=1
+  while [ "$j" -lt "$panes" ]; do
+    run tmux split-window -d -t "$session:$name"
+    j=$((j + 1))
+  done
+  run tmux select-layout -t "$session:$name" "$window_layout"
+done <<< "$rest"
+
+if [ "$dry_run" -eq 0 ]; then
+  tmux select-window -t "$session:1"
+  tmux attach -t "$session"
+fi

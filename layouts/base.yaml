@@ -1,0 +1,10 @@
+# base layout: editor left, shell right
+name: base
+session: work
+windows:
+  - name: edit
+    panes: 2
+    layout: main-vertical
+  - name: shell
+    panes: 1
+    layout: even-horizontal

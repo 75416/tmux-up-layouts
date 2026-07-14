@@ -1,0 +1,13 @@
+# webhook-payload rehearsal: api, worker, tail
+name: webhook
+session: hooks
+windows:
+  - name: api
+    panes: 2
+    layout: main-horizontal
+  - name: worker
+    panes: 3
+    layout: tiled
+  - name: tail
+    panes: 1
+    layout: even-vertical

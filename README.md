@@ -49,10 +49,16 @@ per line and skips comments.
 
 | Code | Meaning |
 | --- | --- |
-| 0 | session built, or dry run finished |
+| 0 | session built, dry run finished, or session already running |
 | 2 | unknown flag |
 | 3 | layout file not found |
 | 4 | layout declares no windows |
+
+## Notes
+
+- A session with the requested name that already exists is left untouched;
+  tmux-up prints a notice and exits 0.
+- Layout names map to `layouts/<name>.yaml`. No other directory is scanned.
 
 ## Tests
 
